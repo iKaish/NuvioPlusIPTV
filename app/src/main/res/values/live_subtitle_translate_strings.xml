@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="iptv_ai_translate_title">Live TV AI Chinese subtitles</string>
+    <string name="iptv_ai_translate_subtitle">Translate English closed captions to Chinese in real time (DeepSeek / OpenAI-compatible API)</string>
+    <string name="iptv_ai_translate_setup">AI translation setup (API key &amp; QR)</string>
+    <string name="iptv_ai_translate_setup_desc">Scan with your phone to paste your DeepSeek / Gemini / Groq API key</string>
+    <string name="iptv_ai_translate_key_none">Not set</string>
+    <string name="iptv_ai_translate_key_set">%1$s · Set</string>
+    <string name="iptv_ai_translate_key_hint">Paste API key (e.g. sk-...)</string>
+    <string name="iptv_ai_translate_key_invalid">Please enter a valid API key</string>
+    <string name="iptv_ai_translate_phone">Set up from phone (QR)</string>
+    <string name="iptv_ai_translate_phone_scan">Scan with your phone on the same Wi-Fi to configure provider, API key, and language:</string>
+    <string name="iptv_ai_translate_provider">Provider</string>
+    <string name="iptv_ai_translate_language">Target language</string>
+    <string name="iptv_ai_translate_display_mode">Subtitle display</string>
+    <string name="iptv_ai_translate_mode_only">Chinese only</string>
+    <string name="iptv_ai_translate_mode_bilingual">Bilingual (English + Chinese)</string>
+    <string name="iptv_ai_translate_test">Test API</string>
+    <string name="iptv_ai_translate_testing">Testing…</string>
+    <string name="iptv_ai_translate_test_ok">Connected: %1$s</string>
+    <string name="iptv_ai_translate_gear_section">AI translation</string>
+    <string name="iptv_ai_translate_gear_toggle">AI Chinese subtitles</string>
+    <string name="iptv_ai_translate_gear_no_key">Set API key in Settings → Live TV → Playback first</string>
+</resources>

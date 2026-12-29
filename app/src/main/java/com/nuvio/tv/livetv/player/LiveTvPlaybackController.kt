@@ -2630,6 +2630,19 @@ class LiveTvPlaybackController @Inject constructor(
                 return sink?.let { buffer.wrapAudioSink(it, enableAudioTrackPlaybackParams) }
             }
 
+            override fun buildTextRenderers(
+                context: android.content.Context,
+                output: androidx.media3.exoplayer.text.TextOutput,
+                outputLooper: android.os.Looper,
+                extensionRendererMode: Int,
+                out: ArrayList<androidx.media3.exoplayer.Renderer>
+            ) {
+                val targetOutput = if (pane) output else {
+                    com.nuvio.tv.livetv.translate.LiveSubtitleTranslateTextOutput.wrap(context, output, outputLooper)
+                }
+                super.buildTextRenderers(context, targetOutput, outputLooper, extensionRendererMode, out)
+            }
+
             // Amlogic: H.264 channels that don't announce a frame rate get the one their video
             // declares, handed to the decoder (see LiveH264Cadence). Other boxes: as before.
             override fun getCodecAdapterFactory(): androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Factory {

@@ -1633,6 +1633,7 @@ internal fun LiveTvSettingsContent(
                                 { update { it.copy(captionsByDefault = !it.captionsByDefault) } }
                             )
                         }
+                        LiveSubtitleTranslateSettingsRows()
                         val appearance = s.subtitleAppearance
                         ChoiceRow(context.getString(R.string.live_tv_subtitle_size), "live/subtitle_size_percent") {
                             SliderSettingsItem(

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="iptv_ai_translate_title">IPTV 直播 AI 中文字幕翻譯</string>
+    <string name="iptv_ai_translate_subtitle">將英文頻道內建字幕即時翻譯為中文（支援 DeepSeek / Gemini / Groq）</string>
+    <string name="iptv_ai_translate_setup">AI 翻譯設定（掃碼填 Key）</string>
+    <string name="iptv_ai_translate_setup_desc">手機掃碼輸入 DeepSeek / Gemini / Groq 的 API Key 與模型</string>
+    <string name="iptv_ai_translate_key_none">未設定</string>
+    <string name="iptv_ai_translate_key_set">%1$s · 已設定</string>
+    <string name="iptv_ai_translate_key_hint">貼上 API Key（如 sk-...）</string>
+    <string name="iptv_ai_translate_key_invalid">請輸入有效的 API Key</string>
+    <string name="iptv_ai_translate_phone">手機掃碼設定</string>
+    <string name="iptv_ai_translate_phone_scan">用同一 Wi-Fi 下的手機掃描 QR Code，填寫服務商、API Key 與語言：</string>
+    <string name="iptv_ai_translate_provider">翻譯服務商</string>
+    <string name="iptv_ai_translate_language">翻譯目標語言</string>
+    <string name="iptv_ai_translate_display_mode">字幕顯示模式</string>
+    <string name="iptv_ai_translate_mode_only">僅顯示中文</string>
+    <string name="iptv_ai_translate_mode_bilingual">中英雙語</string>
+    <string name="iptv_ai_translate_test">測試連線</string>
+    <string name="iptv_ai_translate_testing">測試中…</string>
+    <string name="iptv_ai_translate_test_ok">連線成功：%1$s</string>
+    <string name="iptv_ai_translate_gear_section">AI 即時翻譯</string>
+    <string name="iptv_ai_translate_gear_toggle">AI 中文字幕翻譯</string>
+    <string name="iptv_ai_translate_gear_no_key">請先至 設定 → Live TV → 播放 中掃碼填入 API Key</string>
+</resources>

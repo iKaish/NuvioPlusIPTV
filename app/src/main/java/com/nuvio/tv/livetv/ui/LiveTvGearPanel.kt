@@ -283,6 +283,7 @@ internal fun GearPanel(
                             var showMore by remember { mutableStateOf(moreSubtitleOptions.any { it.selected }) }
                             choice(stringResource(R.string.playback_afr_off), !anyOn, !anyOn || subtitleOptions.none { it.selected }) { onPickSubtitle(null) }
                             subtitleOptions.forEach { o -> choice(o.label, o.selected, o.selected) { onPickSubtitle(o) } }
+                            LiveSubtitleTranslateGearControls(rowSp = rowSp, modern = modern)
                             val appearance = quickSettings.subtitleAppearance
                             if (modern) GearSection(stringResource(R.string.mpb_subtitle_style))
                             SubtitleAdjustmentRow(

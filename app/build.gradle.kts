@@ -204,8 +204,8 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"homelessbrian\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioPlusIPTV\"")
+        buildConfigField("String", "GITHUB_OWNER", buildConfigString(providers.gradleProperty("githubOwner").orNull ?: env("GITHUB_OWNER") ?: "iKaish"))
+        buildConfigField("String", "GITHUB_REPO", buildConfigString(providers.gradleProperty("githubRepo").orNull ?: env("GITHUB_REPO") ?: "NuvioPlusIPTV"))
     }
 
     flavorDimensions += "distribution"

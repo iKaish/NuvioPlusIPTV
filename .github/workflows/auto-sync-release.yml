@@ -1,0 +1,259 @@
+name: Auto Sync Upstream & Release APK
+
+on:
+  schedule:
+    # Check homelessbrian/NuvioPlusIPTV every 6 hours
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: "Force build and publish a new release even if upstream has no new commits"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-sync-release
+  cancel-in-progress: false
+
+jobs:
+  sync-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Sync upstream homelessbrian/NuvioPlusIPTV
+        id: sync
+        env:
+          FORCE_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.force_build || false }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/homelessbrian/NuvioPlusIPTV.git
+          git fetch --no-tags upstream dev
+
+          MERGED=false
+          if ! git merge-base --is-ancestor upstream/dev HEAD; then
+            echo "New upstream commits found. Merging upstream/dev into dev..."
+            if ! git merge --no-commit --no-ff upstream/dev; then
+              echo "::error::Merge conflict with upstream/dev. Manual conflict resolution is needed; existing releases remain unaffected."
+              git status -s
+              exit 1
+            fi
+            # Keep our fork's workflow files unchanged so GITHUB_TOKEN never hits workflow-permission push blocks.
+            git checkout HEAD -- .github/workflows/
+            git commit -m "chore: sync upstream homelessbrian/NuvioPlusIPTV ($(git rev-parse --short upstream/dev))"
+            git push origin HEAD:dev
+            MERGED=true
+          else
+            echo "Already up to date with upstream/dev."
+          fi
+
+          # Check whether HEAD already has a published X.Y.Z release tag on this repo
+          HEAD_TAG=$(git tag --points-at HEAD | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
+          if [ "$MERGED" = "true" ] || [ "$FORCE_BUILD" = "true" ] || [ -z "$HEAD_TAG" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "HEAD already released as $HEAD_TAG and no upstream changes. Skipping build."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "upstream_short=$(git rev-parse --short upstream/dev)" >> "$GITHUB_OUTPUT"
+
+      - name: Compute next Stable release version
+        id: version
+        if: steps.sync.outputs.should_build == 'true'
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+
+          base_text = open("app/build.gradle.kts", encoding="utf-8").read()
+          m = re.search(r'^\s*versionName\s*=\s*"([^"]+)"', base_text, re.M)
+          base_ver = m.group(1) if m else "1.2.0"
+          core = tuple(map(int, base_ver.split("-")[0].split(".")[:3]))
+
+          # Inspect existing X.Y.Z tags on this fork (and upstream tags fetched)
+          tags = subprocess.check_output(["git", "tag", "--list"], text=True).splitlines()
+          stable_versions = [
+              tuple(map(int, t.split(".")))
+              for t in tags
+              if re.fullmatch(r"\d+\.\d+\.\d+", t)
+          ]
+          # Start at least at 1.2.1 so this APK cleanly updates over upstream 1.2.0 / 1.2.1-beta.x
+          floor_ver = (1, 2, 1)
+          if stable_versions:
+              maj, min_, pat = max(stable_versions)
+              candidate = (maj, min_, pat + 1)
+              next_ver = max(candidate, core, floor_ver)
+          else:
+              next_ver = max(core, floor_ver)
+
+          major, minor, patch = next_ver
+          version = f"{major}.{minor}.{patch}"
+          code = major * 100_000_000 + minor * 1_000_000 + patch * 1_000 + 999
+          print(f"Building Stable release {version} (versionCode={code})")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+              out.write(f"tag={version}\n")
+              out.write(f"code={code}\n")
+          PY
+
+      - name: Set up Go
+        if: steps.sync.outputs.should_build == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.3"
+          cache-dependency-path: vpn-android/native/go.sum
+
+      - name: Set up Java 17
+        if: steps.sync.outputs.should_build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Ensure CMake 3.22.1 is installed
+        if: steps.sync.outputs.should_build == 'true'
+        run: |
+          if [ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1"
+          fi
+
+      - name: Configure local build properties
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          NUVIO_BACKEND_URL: ${{ secrets.NUVIO_BACKEND_URL }}
+          NUVIO_BACKEND_KEY: ${{ secrets.NUVIO_BACKEND_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          SIMKL_APP_NAME: ${{ secrets.SIMKL_APP_NAME }}
+          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          PREMIUMIZE_CLIENT_ID: ${{ secrets.PREMIUMIZE_CLIENT_ID }}
+          IMDB_RATINGS_API_BASE_URL: ${{ secrets.IMDB_RATINGS_API_BASE_URL }}
+          IMDB_TAPFRAME_API_BASE_URL: ${{ secrets.IMDB_TAPFRAME_API_BASE_URL }}
+          INTRODB_API_URL: ${{ secrets.INTRODB_API_URL }}
+        run: |
+          : > keys.properties
+          add() { if [ -n "$2" ]; then echo "$1=$2" >> keys.properties; fi; }
+          if [ -n "$NUVIO_BACKEND_URL" ]; then
+            BACKEND="${NUVIO_BACKEND_URL%/}"
+            add NUVIO_SUPABASE_URL "$BACKEND"
+            add NUVIO_SUPABASE_ANON_KEY "$NUVIO_BACKEND_KEY"
+          fi
+          add TMDB_API_KEY "$TMDB_API_KEY"
+          add TRAKT_CLIENT_ID "$TRAKT_CLIENT_ID"
+          add TRAKT_CLIENT_SECRET "$TRAKT_CLIENT_SECRET"
+          add SIMKL_CLIENT_ID "$SIMKL_CLIENT_ID"
+          add SIMKL_APP_NAME "$SIMKL_APP_NAME"
+          add MDBLIST_CLIENT_ID "$MDBLIST_CLIENT_ID"
+          add GOOGLE_DRIVE_CLIENT_ID "$GOOGLE_DRIVE_CLIENT_ID"
+          add GOOGLE_DRIVE_CLIENT_SECRET "$GOOGLE_DRIVE_CLIENT_SECRET"
+          add PREMIUMIZE_CLIENT_ID "$PREMIUMIZE_CLIENT_ID"
+          add IMDB_RATINGS_API_BASE_URL "$IMDB_RATINGS_API_BASE_URL"
+          add IMDB_TAPFRAME_API_BASE_URL "$IMDB_TAPFRAME_API_BASE_URL"
+          add INTRODB_API_URL "${INTRODB_API_URL:-https://api.introdb.app/}"
+          add DOVI_NATIVE_ENABLED true
+          add DOVI_EXTRACTOR_HOOK_READY true
+          add DOVI_ENABLE_REAL_LINK true
+          add DOVI_LIBDOVI_PREBUILT_ROOT DV7/libdovi
+          cp keys.properties local.properties
+          cp keys.properties local.dev.properties
+          rm keys.properties
+
+      - name: Configure release signing (compatible with official NuvioPlusIPTV)
+        if: steps.sync.outputs.should_build == 'true'
+        run: |
+          cp keystore/livetv-fork.jks "$RUNNER_TEMP/key.jks"
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/key.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=livetv"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=livetvfork"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=livetvfork"
+          } >> "$GITHUB_ENV"
+
+      - name: Run Live TV AI translator unit tests
+        if: steps.sync.outputs.should_build == 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testFullDebugUnitTest --tests "com.nuvio.tv.livetv.translate.*" --stacktrace
+
+      - name: Build signed release APKs
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          LIVETV_APP_KEY: ${{ secrets.LIVETV_APP_KEY }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleFullRelease --stacktrace \
+            -PlivetvVersionCode=${{ steps.version.outputs.code }} \
+            -PlivetvVersionName=${{ steps.version.outputs.version }} \
+            -PgithubOwner=${{ github.repository_owner }} \
+            -PgithubRepo=${{ github.event.repository.name }}
+
+      - name: Collect APKs and release notes
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          UPSTREAM_SHORT: ${{ steps.sync.outputs.upstream_short }}
+        run: |
+          mkdir -p out
+          for f in $(find app/build/outputs/apk/full/release -name "*.apk"); do
+            name=$(basename "$f" .apk)
+            cp "$f" "out/NuvioPlusIPTV-$VERSION-${name#app-full-}.apk"
+          done
+          ls -la out
+          cat > out/release-notes.md <<EOF
+          # Nuvio + IPTV (AI 中文字幕版) $VERSION
+
+          - 同步上游 [homelessbrian/NuvioPlusIPTV](https://github.com/homelessbrian/NuvioPlusIPTV) (\`$UPSTREAM_SHORT\`)
+          - 内置 **IPTV 直播实时 AI 中文字幕翻译**（支持 DeepSeek \`deepseek-flash\` / Google Gemini / Groq / 自定义 OpenAI 接口）
+          - 支持 **手机扫码配置 API Key**、**仅中文 / 中英双语**、**简体 / 繁體**、直播滚动字幕防抖断句与本地缓存
+          - 应用内自动更新已指向本仓库（\`${{ github.repository }}\`）
+
+          ### 小米盒子推荐下载
+          - **Xiaomi TV Box S (3rd Gen)** 等 32 位系统电视盒：优先下载 \`armeabi-v7a\` APK（或 \`universal\` 通用版）。
+          EOF
+
+      - name: Publish GitHub Release
+        if: steps.sync.outputs.should_build == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ steps.sync.outputs.commit }}
+          name: Nuvio + IPTV AI-CN ${{ steps.version.outputs.version }}
+          prerelease: false
+          make_latest: true
+          files: out/*.apk
+          body_path: out/release-notes.md
+
+      - name: Update permanent downloader asset
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          UNIV=$(ls out/*universal*.apk 2>/dev/null | head -1)
+          ARM32=$(ls out/*armeabi-v7a*.apk 2>/dev/null | head -1)
+          mkdir -p out/dl
+          [ -n "$UNIV" ] && cp "$UNIV" out/dl/NuvioPlusIPTV.apk
+          [ -n "$ARM32" ] && cp "$ARM32" out/dl/NuvioPlusIPTV-armeabi-v7a.apk
+          if ! gh release view downloader >/dev/null 2>&1; then
+            gh release create downloader out/dl/*.apk \
+              --title "Downloader (Always Latest)" \
+              --notes "Fixed download links that always point to the newest NuvioPlusIPTV AI-CN APK." \
+              --latest=false
+          else
+            gh release upload downloader out/dl/*.apk --clobber
+          fi
