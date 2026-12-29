@@ -606,7 +606,7 @@ internal fun GearRow(modifier: Modifier, onClick: (() -> Unit)?, content: @Compo
 }
 
 @Composable
-private fun SubtitleAdjustmentRow(
+internal fun SubtitleAdjustmentRow(
     label: String,
     valueLabel: String,
     value: Int,

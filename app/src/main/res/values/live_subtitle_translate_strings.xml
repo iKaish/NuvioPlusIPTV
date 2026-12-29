@@ -21,4 +21,8 @@
     <string name="iptv_ai_translate_gear_section">AI translation</string>
     <string name="iptv_ai_translate_gear_toggle">AI Chinese subtitles</string>
     <string name="iptv_ai_translate_gear_no_key">Set API key in Settings → Live TV → Playback first</string>
+    <string name="iptv_ai_translate_lead">Show captions early</string>
+    <string name="iptv_ai_translate_lead_auto">Auto</string>
+    <string name="iptv_ai_translate_lead_seconds">%1$d s early</string>
+    <string name="iptv_ai_translate_lead_status">Loaded ahead: %1$d s · shown %2$d s early</string>
 </resources>

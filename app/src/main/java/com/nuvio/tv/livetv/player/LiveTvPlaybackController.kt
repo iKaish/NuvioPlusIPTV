@@ -2638,10 +2638,15 @@ class LiveTvPlaybackController @Inject constructor(
                 extensionRendererMode: Int,
                 out: ArrayList<androidx.media3.exoplayer.Renderer>
             ) {
-                val targetOutput = if (pane) output else {
-                    com.nuvio.tv.livetv.translate.LiveSubtitleTranslateTextOutput.wrap(context, output, outputLooper)
+                if (pane) {
+                    super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                    return
                 }
-                super.buildTextRenderers(context, targetOutput, outputLooper, extensionRendererMode, out)
+                out += androidx.media3.exoplayer.text.TextRenderer(
+                    com.nuvio.tv.livetv.translate.LiveSubtitleTranslateTextOutput.wrap(context, output, outputLooper),
+                    outputLooper,
+                    com.nuvio.tv.livetv.translate.EarlyCaptionDecoderFactory(context) { currentChannel?.key },
+                )
             }
 
             // Amlogic: H.264 channels that don't announce a frame rate get the one their video

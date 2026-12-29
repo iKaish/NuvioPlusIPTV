@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.R
+import com.nuvio.tv.livetv.translate.ChannelCaptionLead
 import com.nuvio.tv.livetv.translate.LiveSubtitleTranslateSettings
 
 /** Quick AI Chinese subtitle translation controls inside the Live TV player Subtitles menu. */
@@ -27,6 +28,8 @@ internal fun LiveSubtitleTranslateGearControls(
     LaunchedEffect(Unit) { LiveSubtitleTranslateSettings.load(context) }
     val s by LiveSubtitleTranslateSettings.values.collectAsState()
     val lastError by LiveSubtitleTranslateSettings.lastError.collectAsState()
+    val leads by ChannelCaptionLead.values.collectAsState()
+    val leadStatus by ChannelCaptionLead.status.collectAsState()
 
     if (modern) {
         LiveText(
@@ -111,6 +114,34 @@ internal fun LiveSubtitleTranslateGearControls(
                 size = 12.sp,
                 color = gearText(focused, dim = true)
             )
+        }
+        // Live captions run seconds behind the speech: how early to show this channel's, kept for this channel.
+        val status = leadStatus
+        val channelKey = status?.channelKey
+        if (channelKey != null) {
+            val lead = leads[channelKey] ?: ChannelCaptionLead.AUTO
+            SubtitleAdjustmentRow(
+                label = stringResource(R.string.iptv_ai_translate_lead),
+                valueLabel = when (lead) {
+                    ChannelCaptionLead.AUTO -> stringResource(R.string.iptv_ai_translate_lead_auto)
+                    ChannelCaptionLead.OFF -> stringResource(R.string.playback_afr_off)
+                    else -> stringResource(R.string.iptv_ai_translate_lead_seconds, lead)
+                },
+                value = lead,
+                range = ChannelCaptionLead.AUTO..ChannelCaptionLead.MAX_SECONDS,
+                step = 1,
+                onChange = { ChannelCaptionLead.set(channelKey, it) },
+            )
+            val ahead = status.aheadSeconds
+            val early = status.earlySeconds
+            if (ahead != null && early != null) {
+                LiveText(
+                    stringResource(R.string.iptv_ai_translate_lead_status, ahead, early.coerceAtLeast(0)),
+                    size = 11.sp,
+                    color = Color.White.copy(alpha = 0.65f),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+            }
         }
         lastError?.let { err ->
             LiveText(

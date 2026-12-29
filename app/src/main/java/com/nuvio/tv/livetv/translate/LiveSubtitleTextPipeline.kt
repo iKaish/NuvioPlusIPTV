@@ -75,7 +75,7 @@ internal object LiveSubtitleTextPipeline {
         translated: String,
         displayMode: LiveSubtitleTranslateSettings.DisplayMode,
     ): String {
-        val cleanTranslated = translated.trim()
+        val cleanTranslated = wrapInTwoRows(translated.trim())
         if (cleanTranslated.isEmpty()) return original
         return when (displayMode) {
             LiveSubtitleTranslateSettings.DisplayMode.TRANSLATED_ONLY -> cleanTranslated
@@ -85,6 +85,48 @@ internal object LiveSubtitleTextPipeline {
             }
         }
     }
+
+    /**
+     * A long translation on two rows of about the same width, short ones on one. It breaks at
+     * punctuation near the middle when there is some, and never inside a name or a number.
+     */
+    fun wrapInTwoRows(text: String): String {
+        val rows = text.split('\n')
+        if (rows.size <= 2 && rows.all { rowWidth(it) <= MAX_ROW_WIDTH }) return text
+        val flat = rows.map { it.trim() }.reduce { a, b ->
+            if (a.isNotEmpty() && b.isNotEmpty() && isNarrow(a.last()) && isNarrow(b.first())) "$a $b" else a + b
+        }
+        val total = rowWidth(flat)
+        if (total <= MAX_ROW_WIDTH) return flat
+        var best = -1
+        var bestCost = Int.MAX_VALUE
+        var width = 0
+        for (i in 1 until flat.length) {
+            val before = flat[i - 1]
+            val after = flat[i]
+            width += charWidth(before)
+            if (after in NO_ROW_START || before in NO_ROW_END) continue
+            if (isNarrow(before) && isNarrow(after) && before != ' ' && after != ' ') continue
+            val cost = kotlin.math.abs(total - 2 * width) - if (before in ROW_BREAKS) total / 3 else 0
+            if (cost < bestCost) {
+                bestCost = cost
+                best = i
+            }
+        }
+        return if (best < 0) flat else flat.substring(0, best).trim() + "\n" + flat.substring(best).trim()
+    }
+
+    private fun isNarrow(ch: Char) = ch.code < 0x2E80
+
+    private fun charWidth(ch: Char) = if (isNarrow(ch)) 1 else 2
+
+    private fun rowWidth(text: String) = text.sumOf { charWidth(it) }
+
+    /** Sixteen Chinese characters. */
+    private const val MAX_ROW_WIDTH = 32
+    private const val ROW_BREAKS = "，。！？；：、,.!?;:"
+    private const val NO_ROW_START = "，。！？；：、,.!?;:%）)」』”’》…·"
+    private const val NO_ROW_END = "（(「『“‘《·"
 
     /**
      * Heuristic for whether [current] is an incremental roll-up continuation of [previous]

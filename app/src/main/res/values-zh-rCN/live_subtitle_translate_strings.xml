@@ -21,4 +21,8 @@
     <string name="iptv_ai_translate_gear_section">AI 实时翻译</string>
     <string name="iptv_ai_translate_gear_toggle">AI 中文字幕翻译</string>
     <string name="iptv_ai_translate_gear_no_key">请先到 设置 → Live TV → 播放 中扫码填入 API Key</string>
+    <string name="iptv_ai_translate_lead">字幕提早（本频道）</string>
+    <string name="iptv_ai_translate_lead_auto">自动</string>
+    <string name="iptv_ai_translate_lead_seconds">提早 %1$d 秒</string>
+    <string name="iptv_ai_translate_lead_status">已存 %1$d 秒，实际提早约 %2$d 秒</string>
 </resources>

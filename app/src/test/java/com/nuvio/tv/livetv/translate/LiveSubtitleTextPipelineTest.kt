@@ -155,4 +155,28 @@ class LiveSubtitleTextPipelineTest {
         assertEquals(LiveSubtitleTranslateSettings.Provider.GEMINI.defaultBaseUrl, gemini.effectiveBaseUrl)
         assertEquals(LiveSubtitleTranslateSettings.Provider.GEMINI.defaultModel, gemini.effectiveModel)
     }
+
+    @Test
+    fun longTranslationsTakeTwoRowsAndShortOnesStayOnOne() {
+        assertEquals("并非全面上涨。", LiveSubtitleTextPipeline.wrapInTwoRows("并非全面上涨。"))
+        assertEquals(
+            "随着伊朗战争将油价推高至100美元以上，\n能源板块年内上涨近40%。",
+            LiveSubtitleTextPipeline.wrapInTwoRows("随着伊朗战争将油价推高至100美元以上，能源板块年内上涨近40%。"),
+        )
+    }
+
+    @Test
+    fun rowsNeverBreakInsideANameOrBeforePunctuation() {
+        val text = "目前新冠可以使用帕罗韦德Paxlovid治疗而流感则有Tamiflu或者Xofluza可以选择"
+        val rows = LiveSubtitleTextPipeline.wrapInTwoRows(text).split('\n')
+        assertEquals(2, rows.size)
+        assertEquals(text, rows.joinToString(""))
+        for (name in listOf("Paxlovid", "Tamiflu", "Xofluza")) assertTrue(rows.any { name in it })
+    }
+
+    @Test
+    fun moreThanTwoRowsAreJoined() {
+        assertEquals("Max Verstappen 进站\n换上硬胎", LiveSubtitleTextPipeline.wrapInTwoRows("Max Verstappen 进站\n换上硬胎"))
+        assertEquals("进站换胎再出发", LiveSubtitleTextPipeline.wrapInTwoRows("进站\n换胎\n再出发"))
+    }
 }

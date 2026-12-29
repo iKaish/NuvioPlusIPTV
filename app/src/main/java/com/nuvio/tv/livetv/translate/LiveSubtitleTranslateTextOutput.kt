@@ -68,7 +68,7 @@ internal class LiveSubtitleTranslateTextOutput private constructor(
         val settings = LiveSubtitleTranslateSettings.load(appContext)
         checkReset()
 
-        if (!settings.ready) {
+        if (!settings.ready || EarlyCaptionDecoder.isFinished(cueGroup)) {
             passThrough(cueGroup)
             return
         }
