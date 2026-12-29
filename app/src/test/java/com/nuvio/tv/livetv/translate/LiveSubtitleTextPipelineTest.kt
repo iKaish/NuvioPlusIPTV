@@ -37,11 +37,16 @@ class LiveSubtitleTextPipelineTest {
         val prev = "THE PRESIDENT SAID"
         val curr = "THE PRESIDENT SAID TODAY"
         assertTrue(LiveSubtitleTextPipeline.isRollingContinuation(prev, curr))
-        assertEquals(450L, LiveSubtitleTextPipeline.computeDebounceMs(prev, curr, 200L))
-        // Force flush if long elapsed time
-        assertEquals(80L, LiveSubtitleTextPipeline.computeDebounceMs(prev, curr, 1500L))
+        assertEquals(450L, LiveSubtitleTextPipeline.computeDebounceMs(prev, curr))
         // Sentence-ending punctuation translates quickly
-        assertEquals(150L, LiveSubtitleTextPipeline.computeDebounceMs(prev, "THE PRESIDENT SAID TODAY.", 200L))
+        assertEquals(150L, LiveSubtitleTextPipeline.computeDebounceMs(prev, "THE PRESIDENT SAID TODAY."))
+    }
+
+    @Test
+    fun overlapsFindsScrolledLinesButNotNewCaptions() {
+        assertTrue(LiveSubtitleTextPipeline.overlaps("FIRST LINE\nSECOND LINE\nTHIRD", "SECOND LINE\nTHIRD LINE\nFOURTH"))
+        assertFalse(LiveSubtitleTextPipeline.overlaps("Good evening everyone.", "Here is the news."))
+        assertFalse(LiveSubtitleTextPipeline.overlaps("", "Here is the news."))
     }
 
     @Test
@@ -107,5 +112,47 @@ class LiveSubtitleTextPipelineTest {
             disableDeepSeekThinking = false,
         )
         assertFalse(otherPayload.contains("\"thinking\""))
+        assertFalse(otherPayload.contains("reasoning"))
+    }
+
+    @Test
+    fun apiClientLeavesRoomForAnswerOnGroqReasoningModel() {
+        val payload = LiveSubtitleApiClient.buildRequestJson(
+            model = LiveSubtitleTranslateSettings.Provider.GROQ.defaultModel,
+            targetLanguage = LiveSubtitleTranslateSettings.TargetLanguage.ZH_CN,
+            text = "Goal!",
+            recentContext = emptyList(),
+            groqReasoningModel = true,
+        )
+        assertTrue(payload.contains("\"reasoning_effort\":\"low\""))
+        assertTrue(payload.contains("\"include_reasoning\":false"))
+        assertTrue(payload.contains("\"max_tokens\":1024"))
+    }
+
+    @Test
+    fun failuresThatRepeatThemselvesStopTheRequests() {
+        assertEquals(Long.MAX_VALUE, LiveSubtitleApiClient.pauseAfterFailureMs(401))
+        assertEquals(Long.MAX_VALUE, LiveSubtitleApiClient.pauseAfterFailureMs(402))
+        assertEquals(30_000L, LiveSubtitleApiClient.pauseAfterFailureMs(429))
+        assertEquals(0L, LiveSubtitleApiClient.pauseAfterFailureMs(500))
+        assertEquals(0L, LiveSubtitleApiClient.pauseAfterFailureMs(0))
+    }
+
+    @Test
+    fun switchingProviderDropsTheOldKeyAddressAndModel() {
+        val saved = LiveSubtitleTranslateSettings.Values(
+            enabled = true,
+            provider = LiveSubtitleTranslateSettings.Provider.DEEPSEEK,
+            apiKey = "deepseek-key",
+            customBaseUrl = "https://proxy.example/v1/chat/completions",
+            customModel = "my-model",
+        )
+        assertEquals(saved, saved.switchedTo(LiveSubtitleTranslateSettings.Provider.DEEPSEEK))
+
+        val gemini = saved.switchedTo(LiveSubtitleTranslateSettings.Provider.GEMINI)
+        assertFalse(gemini.hasApiKey)
+        assertFalse(gemini.ready)
+        assertEquals(LiveSubtitleTranslateSettings.Provider.GEMINI.defaultBaseUrl, gemini.effectiveBaseUrl)
+        assertEquals(LiveSubtitleTranslateSettings.Provider.GEMINI.defaultModel, gemini.effectiveModel)
     }
 }

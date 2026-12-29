@@ -31,12 +31,23 @@ internal object LiveSubtitleApiClient {
         data class Failure(val reason: String, val httpCode: Int = 0) : Result()
     }
 
+    /**
+     * How long to stop asking after a failed request: until the settings change when the key, balance,
+     * model or address is the problem, a short while when there were too many requests.
+     */
+    fun pauseAfterFailureMs(httpCode: Int): Long = when (httpCode) {
+        401, 402, 403, 404 -> Long.MAX_VALUE
+        429 -> 30_000L
+        else -> 0L
+    }
+
     fun buildRequestJson(
         model: String,
         targetLanguage: LiveSubtitleTranslateSettings.TargetLanguage,
         text: String,
         recentContext: List<SlidingTranslationContext.PairEntry>,
         disableDeepSeekThinking: Boolean = false,
+        groqReasoningModel: Boolean = false,
     ): String {
         val messages = JSONArray()
         messages.put(
@@ -53,11 +64,15 @@ internal object LiveSubtitleApiClient {
         val root = JSONObject()
             .put("model", model)
             .put("temperature", 0.1)
-            .put("max_tokens", 256)
+            // Reasoning counts toward the limit, so a reasoning model needs room left for the answer.
+            .put("max_tokens", if (groqReasoningModel) 1024 else 256)
             .put("stream", false)
             .put("messages", messages)
         if (disableDeepSeekThinking) {
             root.put("thinking", JSONObject().put("type", "disabled"))
+        }
+        if (groqReasoningModel) {
+            root.put("reasoning_effort", "low").put("include_reasoning", false)
         }
         return root.toString()
     }
@@ -91,6 +106,8 @@ internal object LiveSubtitleApiClient {
             text = text,
             recentContext = recentContext,
             disableDeepSeekThinking = isDeepSeek,
+            groqReasoningModel = url.contains("groq.com", ignoreCase = true) &&
+                model.contains("gpt-oss", ignoreCase = true),
         )
 
         val request = Request.Builder()

@@ -110,19 +110,34 @@ internal object LiveSubtitleTextPipeline {
     }
 
     /**
-     * Computes optimal debounce delay in milliseconds before calling the translation API.
-     * - Complete sentences / non-rolling blocks translate fast (180 ms).
-     * - Mid-sentence roll-up captions wait 450 ms to avoid firing per-word requests,
-     *   but flush immediately if [elapsedSinceLastTranslateMs] >= 1400 ms so live speech never stalls.
+     * How long a new caption may settle before it is translated: complete sentences and new blocks
+     * go fast, mid-sentence roll-up captions wait a little for more words.
+     * [TranslationRequestGate] makes sure this wait can't be restarted forever.
      */
     fun computeDebounceMs(
         previousCue: String,
         currentCue: String,
-        elapsedSinceLastTranslateMs: Long,
     ): Long {
-        if (elapsedSinceLastTranslateMs >= 1_400L) return 80L
         if (terminalPunctuation.containsMatchIn(currentCue)) return 150L
         return if (isRollingContinuation(previousCue, currentCue)) 450L else 180L
+    }
+
+    /** True when [current] still has words of [previous] in it, so showing both would repeat them. */
+    fun overlaps(previous: String, current: String): Boolean {
+        if (isRollingContinuation(previous, current)) return true
+        val currentLines = current.lowercase().split('\n')
+        return previous.lowercase().split('\n').any { line ->
+            line.length >= 6 && currentLines.any { it.startsWith(line) }
+        }
+    }
+
+    /** How long a translated line needs on screen: about six characters a second, 1.5 to 4 seconds. */
+    fun computeReadMs(translated: String): Long {
+        var halfChars = 0
+        for (ch in translated) {
+            if (ch.isLetterOrDigit()) halfChars += if (ch.code >= 0x2E80) 2 else 1
+        }
+        return (halfChars * 83L).coerceIn(1_500L, 4_000L)
     }
 
     /** Builds a short, fixed system prompt so DeepSeek prefix caching hits automatically. */

@@ -32,7 +32,7 @@ object LiveSubtitleTranslateSettings {
             id = "groq",
             displayName = "Groq",
             defaultBaseUrl = "https://api.groq.com/openai/v1/chat/completions",
-            defaultModel = "llama-3.1-8b-instant",
+            defaultModel = "openai/gpt-oss-20b",
         ),
         CUSTOM(
             id = "custom",
@@ -93,6 +93,14 @@ object LiveSubtitleTranslateSettings {
 
         val ready: Boolean
             get() = enabled && hasApiKey && effectiveBaseUrl.startsWith("http")
+
+        /**
+         * These settings with [newProvider] picked. The key, address and model belong to the provider
+         * they were entered for, so another provider starts without them.
+         */
+        fun switchedTo(newProvider: Provider): Values =
+            if (newProvider == provider) this
+            else copy(provider = newProvider, apiKey = "", customBaseUrl = "", customModel = "")
     }
 
     private const val FILE = "live_subtitle_translate"

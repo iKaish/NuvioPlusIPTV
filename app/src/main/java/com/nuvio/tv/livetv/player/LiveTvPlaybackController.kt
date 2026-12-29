@@ -2532,6 +2532,7 @@ class LiveTvPlaybackController @Inject constructor(
             builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
         }
         p.trackSelectionParameters = builder.build()
+        if (type == C.TRACK_TYPE_TEXT) com.nuvio.tv.livetv.translate.LiveSubtitleTranslateTextOutput.dropHeldCaption()
     }
 
     private fun tracksOf(type: Int): List<LiveTrackOption> {

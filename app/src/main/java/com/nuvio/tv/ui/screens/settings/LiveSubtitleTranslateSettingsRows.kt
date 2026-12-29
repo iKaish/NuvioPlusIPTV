@@ -131,16 +131,13 @@ private fun LiveSubtitleTranslateKeyDialog(
 
     fun saveDirect() {
         val trimmed = input.trim()
-        if (trimmed.isEmpty() && !current.hasApiKey) {
+        if (trimmed.isEmpty() && !current.switchedTo(provider).hasApiKey) {
             statusText = context.getString(R.string.iptv_ai_translate_key_invalid)
             return
         }
         LiveSubtitleTranslateSettings.save(context) {
-            it.copy(
-                enabled = true,
-                provider = provider,
-                apiKey = trimmed.ifEmpty { it.apiKey },
-            )
+            val base = it.switchedTo(provider)
+            base.copy(enabled = true, apiKey = trimmed.ifEmpty { base.apiKey })
         }
         onDone()
     }
@@ -152,7 +149,7 @@ private fun LiveSubtitleTranslateKeyDialog(
             return
         }
         val main = Handler(Looper.getMainLooper())
-        val running = server ?: LiveSubtitleKeyServer.start(current.copy(provider = provider)) { updated ->
+        val running = server ?: LiveSubtitleKeyServer.start(current, provider) { updated ->
             main.postDelayed({
                 LiveSubtitleTranslateSettings.save(context) { updated }
                 onDone()
@@ -169,11 +166,8 @@ private fun LiveSubtitleTranslateKeyDialog(
 
     fun runTest() {
         if (testing) return
-        val testValues = current.copy(
-            enabled = true,
-            provider = provider,
-            apiKey = input.trim().ifEmpty { current.apiKey },
-        )
+        val base = current.switchedTo(provider)
+        val testValues = base.copy(enabled = true, apiKey = input.trim().ifEmpty { base.apiKey })
         if (!testValues.hasApiKey) {
             statusText = context.getString(R.string.iptv_ai_translate_key_invalid)
             return
