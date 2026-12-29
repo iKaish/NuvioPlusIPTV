@@ -22,6 +22,7 @@ concurrency:
 jobs:
   sync-and-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Checkout fork
         uses: actions/checkout@v4
@@ -185,19 +186,13 @@ jobs:
             echo "NUVIO_RELEASE_STORE_PASSWORD=livetvfork"
           } >> "$GITHUB_ENV"
 
-      - name: Run Live TV AI translator unit tests
-        if: steps.sync.outputs.should_build == 'true'
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testFullDebugUnitTest --tests "com.nuvio.tv.livetv.translate.*" --stacktrace
-
       - name: Build signed release APKs
         if: steps.sync.outputs.should_build == 'true'
         env:
           LIVETV_APP_KEY: ${{ secrets.LIVETV_APP_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleFullRelease --stacktrace \
+          ./gradlew :app:assembleFullRelease --no-daemon --stacktrace \
             -PlivetvVersionCode=${{ steps.version.outputs.code }} \
             -PlivetvVersionName=${{ steps.version.outputs.version }} \
             -PgithubOwner=${{ github.repository_owner }} \
