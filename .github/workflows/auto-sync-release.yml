@@ -244,11 +244,11 @@ jobs:
           mkdir -p out/dl
           [ -n "$UNIV" ] && cp "$UNIV" out/dl/NuvioPlusIPTV.apk
           [ -n "$ARM32" ] && cp "$ARM32" out/dl/NuvioPlusIPTV-armeabi-v7a.apk
-          if ! gh release view downloader >/dev/null 2>&1; then
-            gh release create downloader out/dl/*.apk \
+          if ! gh release view downloader -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create downloader out/dl/*.apk -R "$GITHUB_REPOSITORY" \
               --title "Downloader (Always Latest)" \
               --notes "Fixed download links that always point to the newest NuvioPlusIPTV AI-CN APK." \
               --latest=false
           else
-            gh release upload downloader out/dl/*.apk --clobber
+            gh release upload downloader out/dl/*.apk -R "$GITHUB_REPOSITORY" --clobber
           fi
