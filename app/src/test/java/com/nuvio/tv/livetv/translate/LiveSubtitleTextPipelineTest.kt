@@ -179,4 +179,54 @@ class LiveSubtitleTextPipelineTest {
         assertEquals("Max Verstappen 进站\n换上硬胎", LiveSubtitleTextPipeline.wrapInTwoRows("Max Verstappen 进站\n换上硬胎"))
         assertEquals("进站换胎再出发", LiveSubtitleTextPipeline.wrapInTwoRows("进站\n换胎\n再出发"))
     }
+
+    @Test
+    fun rowsBreakBetweenChineseWordsWhenTheyAreKnown() {
+        val text = "而且Morgan已经指出了这件事情为什么会这么重要"
+        val words = listOf("而且", "Morgan", "已经", "指出", "了", "这", "件", "事情", "为什么", "会", "这么", "重要")
+        assertEquals(text, words.joinToString(""))
+        val rows = LiveSubtitleTextPipeline.wrapInTwoRows(text) { startsOf(words) }.split('\n')
+        assertEquals(2, rows.size)
+        assertEquals(text, rows.joinToString(""))
+        assertTrue(rows[0].length in startsOf(words))
+        assertFalse(rows[1].startsWith("了"))
+    }
+
+    @Test
+    fun rowsStillBreakWhenWordsLeaveNoPlace() {
+        val text = "所以囚犯完全有理由希望继续他们的申请人身保护令"
+        assertEquals(2, LiveSubtitleTextPipeline.wrapInTwoRows(text) { setOf(0, text.length) }.split('\n').size)
+    }
+
+    private fun startsOf(words: List<String>): Set<Int> =
+        words.runningFold(0) { at, word -> at + word.length }.toSet()
+
+    @Test
+    fun promptKeepsNamesAndEndsWithWhatIsOn() {
+        val language = LiveSubtitleTranslateSettings.TargetLanguage.ZH_CN
+        val plain = LiveSubtitleTextPipeline.systemPrompt(language)
+        assertTrue("Simplified Chinese" in plain)
+        assertFalse("{language}" in plain)
+        assertFalse("On TV now" in plain)
+        val withShow = LiveSubtitleTextPipeline.systemPrompt(language, "CNN - Erin Burnett OutFront")
+        // Same beginning on every channel, so the provider's prefix cache is used.
+        assertTrue(withShow.startsWith(plain))
+        assertTrue(withShow.endsWith("CNN - Erin Burnett OutFront"))
+    }
+
+    @Test
+    fun subjectIsOneShortLine() {
+        assertEquals("CNN - Erin Burnett OutFront", CaptionSubject.describe("CNN", "Erin Burnett\nOutFront "))
+        assertEquals("CNN", CaptionSubject.describe("CNN", null))
+        assertEquals("CNN", CaptionSubject.describe("CNN", "CNN"))
+        assertNull(CaptionSubject.describe(" ", ""))
+        assertTrue(CaptionSubject.describe("CNN", "x".repeat(500))!!.length < 100)
+    }
+
+    @Test
+    fun contextKeepsTheLastSixLines() {
+        val context = SlidingTranslationContext()
+        for (i in 1..8) context.add("line $i", "第 $i 行")
+        assertEquals((3..8).map { "line $it" }, context.snapshot().map { it.source })
+    }
 }

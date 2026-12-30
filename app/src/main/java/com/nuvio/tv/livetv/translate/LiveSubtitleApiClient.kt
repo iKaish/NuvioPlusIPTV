@@ -48,12 +48,13 @@ internal object LiveSubtitleApiClient {
         recentContext: List<SlidingTranslationContext.PairEntry>,
         disableDeepSeekThinking: Boolean = false,
         groqReasoningModel: Boolean = false,
+        subject: String? = null,
     ): String {
         val messages = JSONArray()
         messages.put(
             JSONObject()
                 .put("role", "system")
-                .put("content", LiveSubtitleTextPipeline.systemPrompt(targetLanguage))
+                .put("content", LiveSubtitleTextPipeline.systemPrompt(targetLanguage, subject))
         )
         for (pair in recentContext) {
             messages.put(JSONObject().put("role", "user").put("content", pair.source))
@@ -92,6 +93,7 @@ internal object LiveSubtitleApiClient {
         settings: LiveSubtitleTranslateSettings.Values,
         text: String,
         recentContext: List<SlidingTranslationContext.PairEntry> = emptyList(),
+        subject: String? = null,
     ): Result {
         val apiKey = settings.apiKey.trim()
         if (apiKey.isEmpty()) return Result.Failure("API Key 未设置")
@@ -105,6 +107,7 @@ internal object LiveSubtitleApiClient {
             targetLanguage = settings.targetLanguage,
             text = text,
             recentContext = recentContext,
+            subject = subject,
             disableDeepSeekThinking = isDeepSeek,
             groqReasoningModel = url.contains("groq.com", ignoreCase = true) &&
                 model.contains("gpt-oss", ignoreCase = true),

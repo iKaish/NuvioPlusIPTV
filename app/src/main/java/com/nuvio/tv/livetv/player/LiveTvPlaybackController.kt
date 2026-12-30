@@ -2642,6 +2642,11 @@ class LiveTvPlaybackController @Inject constructor(
                     super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
                     return
                 }
+                com.nuvio.tv.livetv.translate.CaptionSubject.channel = {
+                    currentChannel?.let {
+                        com.nuvio.tv.livetv.translate.CaptionSubject.Channel(it.key, it.name, _state.value.catchupTitle)
+                    }
+                }
                 out += androidx.media3.exoplayer.text.TextRenderer(
                     com.nuvio.tv.livetv.translate.LiveSubtitleTranslateTextOutput.wrap(context, output, outputLooper),
                     outputLooper,

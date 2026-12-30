@@ -134,6 +134,14 @@ class LiveTvRepository @Inject constructor(
     /** Programs keyed by [LiveChannel.key], sorted by start. Offset is not applied here. */
     private val _programs = MutableStateFlow<Map<String, List<EpgProgram>>>(emptyMap())
     val programs: StateFlow<Map<String, List<EpgProgram>>> = _programs.asStateFlow()
+
+    init {
+        // The guide's own times are used, without the time offset picked in the settings.
+        com.nuvio.tv.livetv.translate.CaptionSubject.guideTitle = { key ->
+            val now = System.currentTimeMillis()
+            _programs.value[key]?.firstOrNull { now >= it.startMs && now < it.stopMs }?.title
+        }
+    }
     private val storedGuideMode = MutableStateFlow(false)
     /** Guide/archive/remap writes, excluding now/next and viewport-cache publication. */
     internal val guideContentChanges = programs.guideContentChanges(

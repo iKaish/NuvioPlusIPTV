@@ -32,7 +32,7 @@ internal class LiveSubtitleTranslateTextOutput private constructor(
     private val handler = Handler(outputLooper)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cache = TranslationLruCache(256)
-    private val contextWindow = SlidingTranslationContext(2)
+    private val contextWindow = SlidingTranslationContext()
 
     private var lastGeneration: Int = LiveCaptions.generation
     private var lastConfigRevision: Int = LiveSubtitleTranslateSettings.revision
@@ -151,8 +151,9 @@ internal class LiveSubtitleTranslateTextOutput private constructor(
         val source = gate.take(now) ?: return
         val startedIn = session
         val recent = contextWindow.snapshot()
+        val subject = CaptionSubject.describe()
         scope.launch {
-            val result = LiveSubtitleApiClient.translate(settings, source, recent)
+            val result = LiveSubtitleApiClient.translate(settings, source, recent, subject)
             handler.post {
                 checkReset()
                 if (startedIn != session) return@post
@@ -242,7 +243,7 @@ internal class LiveSubtitleTranslateTextOutput private constructor(
         }
         val displayMode = LiveSubtitleTranslateSettings.load(appContext).displayMode
         val cue = Cue.Builder()
-            .setText(LiveSubtitleTextPipeline.formatDisplayText(line.source, line.translated, displayMode))
+            .setText(LiveSubtitleTextPipeline.formatDisplayText(line.source, line.translated, displayMode, ChineseWords::starts))
             .setTextAlignment(Layout.Alignment.ALIGN_CENTER)
             .setMultiRowAlignment(Layout.Alignment.ALIGN_CENTER)
             .build()

@@ -74,8 +74,9 @@ internal object LiveSubtitleTextPipeline {
         original: String,
         translated: String,
         displayMode: LiveSubtitleTranslateSettings.DisplayMode,
+        wordStarts: (String) -> Set<Int> = ::noWordStarts,
     ): String {
-        val cleanTranslated = wrapInTwoRows(translated.trim())
+        val cleanTranslated = wrapInTwoRows(translated.trim(), wordStarts)
         if (cleanTranslated.isEmpty()) return original
         return when (displayMode) {
             LiveSubtitleTranslateSettings.DisplayMode.TRANSLATED_ONLY -> cleanTranslated
@@ -88,9 +89,10 @@ internal object LiveSubtitleTextPipeline {
 
     /**
      * A long translation on two rows of about the same width, short ones on one. It breaks at
-     * punctuation near the middle when there is some, and never inside a name or a number.
+     * punctuation near the middle when there is some, and never inside a name or a number, nor inside
+     * a Chinese word when [wordStarts] knows where words begin.
      */
-    fun wrapInTwoRows(text: String): String {
+    fun wrapInTwoRows(text: String, wordStarts: (String) -> Set<Int> = ::noWordStarts): String {
         val rows = text.split('\n')
         if (rows.size <= 2 && rows.all { rowWidth(it) <= MAX_ROW_WIDTH }) return text
         val flat = rows.map { it.trim() }.reduce { a, b ->
@@ -98,6 +100,13 @@ internal object LiveSubtitleTextPipeline {
         }
         val total = rowWidth(flat)
         if (total <= MAX_ROW_WIDTH) return flat
+        val starts = wordStarts(flat)
+        val best = bestRowBreak(flat, total, starts).takeIf { it >= 0 } ?: bestRowBreak(flat, total, emptySet())
+        return if (best < 0) flat else flat.substring(0, best).trim() + "\n" + flat.substring(best).trim()
+    }
+
+    /** Where the second row starts, or -1. Empty [starts] means it is not known where words begin. */
+    private fun bestRowBreak(flat: String, total: Int, starts: Set<Int>): Int {
         var best = -1
         var bestCost = Int.MAX_VALUE
         var width = 0
@@ -107,14 +116,21 @@ internal object LiveSubtitleTextPipeline {
             width += charWidth(before)
             if (after in NO_ROW_START || before in NO_ROW_END) continue
             if (isNarrow(before) && isNarrow(after) && before != ' ' && after != ' ') continue
+            if (starts.isNotEmpty()) {
+                if (i !in starts) continue
+                // Particles belong to the word before them.
+                if (after in PARTICLES && (i + 1 == flat.length || i + 1 in starts)) continue
+            }
             val cost = kotlin.math.abs(total - 2 * width) - if (before in ROW_BREAKS) total / 3 else 0
             if (cost < bestCost) {
                 bestCost = cost
                 best = i
             }
         }
-        return if (best < 0) flat else flat.substring(0, best).trim() + "\n" + flat.substring(best).trim()
+        return best
     }
+
+    private fun noWordStarts(@Suppress("UNUSED_PARAMETER") text: String): Set<Int> = emptySet()
 
     private fun isNarrow(ch: Char) = ch.code < 0x2E80
 
@@ -126,6 +142,7 @@ internal object LiveSubtitleTextPipeline {
     private const val MAX_ROW_WIDTH = 32
     private const val ROW_BREAKS = "，。！？；：、,.!?;:"
     private const val NO_ROW_START = "，。！？；：、,.!?;:%）)」』”’》…·"
+    private const val PARTICLES = "的了吗呢吧着地得嗎著"
     private const val NO_ROW_END = "（(「『“‘《·"
 
     /**
@@ -182,11 +199,25 @@ internal object LiveSubtitleTextPipeline {
         return (halfChars * 83L).coerceIn(1_500L, 4_000L)
     }
 
-    /** Builds a short, fixed system prompt so DeepSeek prefix caching hits automatically. */
-    fun systemPrompt(targetLanguage: LiveSubtitleTranslateSettings.TargetLanguage): String =
-        "You are a live TV subtitle translator. Translate the TV caption into concise, natural " +
-            "${targetLanguage.promptName}. Preserve line breaks only when natural. " +
-            "Output ONLY the translation with no quotes, notes, or explanations."
+    /**
+     * The rules never change and what is on ([subject]) comes last, so the provider's prefix caching keeps hitting.
+     */
+    fun systemPrompt(targetLanguage: LiveSubtitleTranslateSettings.TargetLanguage, subject: String? = null): String =
+        SYSTEM_RULES.replace("{language}", targetLanguage.promptName) +
+            if (subject == null) "" else "\nOn TV now (background only, never translate or mention it): $subject"
+
+    private val SYSTEM_RULES = """
+        You translate live TV captions into {language} subtitles for a viewer who also hears the English. One glance must be enough.
+        Rules:
+        - Output ONLY the translation of the last caption. No notes, no quotes, no choices.
+        - Say what it means in short, everyday spoken words. Never translate word by word.
+        - Keep these in English, with normal capitals even when the caption is ALL CAPS: names of people, players, teams, brands, companies, products, charities, shows and laws. Never spell them out in Chinese characters and never translate their meaning (Nature Made stays Nature Made).
+        - Countries, big cities and well-known institutions use their usual Chinese names.
+        - Put jargon and idioms into plain words anyone understands.
+        - Use the same word for the same thing as in your earlier translations.
+        - Captions are typed live: they may have typos or start or stop in the middle of a sentence. Use the earlier captions to understand them, but do not repeat those or invent what is missing.
+        - Numbers, amounts and scores must stay exact.
+    """.trimIndent()
 }
 
 /** Simple thread-safe LRU cache to avoid re-translating identical or repeated caption blocks. */
@@ -211,7 +242,7 @@ internal class TranslationLruCache(private val maxEntries: Int = 256) {
 }
 
 /** Keeps the last [maxPairs] translated lines for brief conversational context. */
-internal class SlidingTranslationContext(private val maxPairs: Int = 2) {
+internal class SlidingTranslationContext(private val maxPairs: Int = 6) {
     data class PairEntry(val source: String, val target: String)
 
     private val entries = ArrayDeque<PairEntry>(maxPairs + 1)

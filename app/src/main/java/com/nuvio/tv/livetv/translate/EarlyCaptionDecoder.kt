@@ -61,7 +61,7 @@ internal class EarlyCaptionDecoder(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val answers = ConcurrentLinkedQueue<Answer>()
-    private val contextWindow = SlidingTranslationContext(2)
+    private val contextWindow = SlidingTranslationContext()
     private val planner = EarlyCaptionPlanner(::display)
 
     private val freeInputs = ArrayDeque<SubtitleInputBuffer>()
@@ -210,8 +210,9 @@ internal class EarlyCaptionDecoder(
         }
         val startedIn = session
         val recent = contextWindow.snapshot()
+        val subject = CaptionSubject.describe()
         scope.launch {
-            when (val result = LiveSubtitleApiClient.translate(settings, item.source, recent)) {
+            when (val result = LiveSubtitleApiClient.translate(settings, item.source, recent, subject)) {
                 is LiveSubtitleApiClient.Result.Success -> {
                     LiveSubtitleTranslateSettings.setLastError(null)
                     cache.put(key, result.text)
@@ -235,7 +236,7 @@ internal class EarlyCaptionDecoder(
         val mode = LiveSubtitleTranslateSettings.values.value.displayMode
         output = listOf(
             Cue.Builder()
-                .setText(LiveSubtitleTextPipeline.formatDisplayText(line.source, line.translated, mode))
+                .setText(LiveSubtitleTextPipeline.formatDisplayText(line.source, line.translated, mode, ChineseWords::starts))
                 .setTextAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setMultiRowAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setZIndex(FINISHED_Z_INDEX)
