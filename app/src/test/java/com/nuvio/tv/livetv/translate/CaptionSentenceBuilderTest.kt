@@ -102,4 +102,35 @@ class CaptionSentenceBuilderTest {
         assertEquals("AND RISING", builder.takePart(end)!!.text)
         assertNull(builder.takePart(end))
     }
+
+    @Test
+    fun aPartIsNotCutInsideANameOrBeforeANumbersMeaning() {
+        for ((typed, part) in listOf(
+            "HE LOOKS LIKE HE IS READY TO GO FOR NEW JERS" to "HE LOOKS LIKE HE IS READY TO GO",
+            "THERE WAS A THOUGHT THAT AFTER THE TRA" to "THERE WAS A THOUGHT",
+            "THE MAVERICKS IMPROVE THEIR RECORD TO 8 AN" to "THE MAVERICKS IMPROVE THEIR RECORD",
+            "tonight we are joined by Adam Kinz" to "tonight we are joined",
+            "we heard it from Cooper Flagg yest" to "we heard it from Cooper Flagg",
+        )) {
+            builder.reset()
+            val end = type(typed, 0L)
+            assertEquals(part, builder.takePart(end)!!.text)
+        }
+    }
+
+    @Test
+    fun aPartWithNoGoodBreakWaitsUnlessForced() {
+        val end = type("AND FOR THE NEW JERS", 0L)
+        assertNull(builder.takePart(end))
+        assertEquals("AND FOR THE NEW", builder.takePart(end, force = true)!!.text)
+    }
+
+    @Test
+    fun aLongSentenceIsNotSplitAfterAHangingWord() {
+        val text = "THE PRESIDENT SAID LAST NIGHT PEOPLE ACROSS THE COUNTRY SHOULD EXPECT MUCH LOWER PRICES EVERYWHERE THIS " +
+            "COMING SUMMER SEASON"
+        val end = type("$text AND MORE", 0L)
+        val first = builder.take(end)!!.text
+        assertTrue(first, text.startsWith(first) && first.substringAfterLast(' ') !in setOf("THIS", "THE", "SHOULD"))
+    }
 }

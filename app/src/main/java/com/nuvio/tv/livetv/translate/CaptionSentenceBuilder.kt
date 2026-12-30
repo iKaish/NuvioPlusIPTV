@@ -99,8 +99,11 @@ internal class CaptionSentenceBuilder {
         return null
     }
 
-    /** What is known of the unfinished sentence, for when waiting for its end would take too long. */
-    fun takePart(decodedToUs: Long): Sentence? {
+    /**
+     * What is known of the unfinished sentence, for when waiting for its end would take too long. Null when it
+     * can only be cut where the next word is needed to understand it ("FOR NEW" - "JERSEY"), unless [force].
+     */
+    fun takePart(decodedToUs: Long, force: Boolean = false): Sentence? {
         var count = words.size
         if (count > 0 && !isSettled(words.last(), decodedToUs)) count--
         if (count == 0) return null
@@ -110,7 +113,10 @@ internal class CaptionSentenceBuilder {
             length += words[i].text.length + 1
             if (length >= MIN_CHARS && endsClause(words[i].text)) clause = i + 1
         }
-        return cut(if (clause > 0) clause else count)
+        if (clause > 0) return cut(clause)
+        val safe = lastSafeBreak(count)
+        if (safe > 0 && words.subList(0, safe).sumOf { it.text.length + 1 } >= MIN_PART_CHARS) return cut(safe)
+        return if (force) cut(count) else null
     }
 
     fun reset() {
@@ -167,6 +173,7 @@ internal class CaptionSentenceBuilder {
             length += words[i].text.length + 1
             if (length < CLAUSE_CHARS / 2) continue
             val next = words[i + 1]
+            if (leavesHanging(i)) continue
             if (!next.startsBlock && !endsClause(words[i].text) && next.text.uppercase() !in LINK_WORDS) continue
             val distance = kotlin.math.abs(target - length)
             if (distance <= bestDistance) {
@@ -174,13 +181,26 @@ internal class CaptionSentenceBuilder {
                 best = i + 1
             }
         }
-        return if (best > 0) best else count
+        return if (best > 0) best else lastSafeBreak(count).takeIf { it > 0 } ?: count
+    }
+
+    /** The most words, up to [count], that can be cut off without leaving the last one hanging; 0 when there are none. */
+    private fun lastSafeBreak(count: Int): Int = (count downTo 1).firstOrNull { !leavesHanging(it - 1) } ?: 0
+
+    /** Whether the word at [index] needs the one after it: "the", "for", "New", a number, half of a name. */
+    private fun leavesHanging(index: Int): Boolean {
+        val word = words[index].text
+        if (word.uppercase() in HANGING_WORDS || word.uppercase() in TITLES || word.last().isDigit()) return true
+        // Where not everything is in capitals, two capitalized words in a row are one name.
+        val next = words.getOrNull(index + 1)?.text ?: return false
+        return index > 0 && isCapitalized(word) && isCapitalized(next)
     }
 
     companion object {
         /** Prefix broadcasters put where another person starts to speak. */
         private const val SPEAKER_CHANGE = ">>"
         private const val MIN_CHARS = 12
+        private const val MIN_PART_CHARS = 10
         private const val CLAUSE_CHARS = 50
         private const val MAX_CHARS = 100
         private const val SETTLE_US = 400_000L
@@ -201,6 +221,17 @@ internal class CaptionSentenceBuilder {
             "AND", "BUT", "OR", "SO", "BECAUSE", "THAT", "WHICH", "WHO", "WHEN", "WHERE", "WHILE", "IF", "AS", "AFTER",
             "BEFORE", "TO", "IN", "ON", "AT", "FOR", "FROM", "WITH", "BY", "OF",
         )
+
+        /** Words that say little without the next one, so a caption is not cut after them. */
+        private val HANGING_WORDS = LINK_WORDS + setOf(
+            "A", "AN", "THE", "MY", "YOUR", "HIS", "HER", "ITS", "OUR", "THEIR", "THIS", "THESE", "THOSE",
+            "THAN", "INTO", "OVER", "UNDER", "ABOUT", "BETWEEN", "AGAINST", "THROUGH", "DURING", "WITHOUT", "UNTIL",
+            "IS", "ARE", "WAS", "WERE", "BE", "BEEN", "HAS", "HAVE", "HAD", "WILL", "WOULD", "CAN", "COULD", "SHOULD",
+            "NOT", "VERY", "NO", "I", "WE", "THEY", "HE", "SHE",
+            "NEW", "SAN", "LOS", "LAS", "SAINT", "NORTH", "SOUTH", "EAST", "WEST",
+        )
+
+        private fun isCapitalized(word: String) = word.length > 1 && word[0].isUpperCase() && word[1].isLowerCase()
 
         private fun endsSentence(word: String) =
             sentenceEnd.containsMatchIn(word) && !initials.matches(word) && word.uppercase() !in TITLES

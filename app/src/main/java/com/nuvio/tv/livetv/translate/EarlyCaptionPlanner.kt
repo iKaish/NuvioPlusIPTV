@@ -49,10 +49,12 @@ internal class EarlyCaptionPlanner(private val display: (Line?) -> Unit) {
             add(builder.take(decodedToUs, timeLeftUs > SPLIT_TIME_US) ?: break, positionUs, leadUs)
         }
         val startUs = builder.pendingStartUs
-        if (startUs != null && items.isEmpty() && decodedToUs - startUs >= MAX_WAIT_US &&
-            positionUs >= startUs - leadUs(builder.pendingWordByWord) + MAX_WAIT_US
-        ) {
-            builder.takePart(decodedToUs)?.let { add(it, positionUs, leadUs) }
+        if (startUs != null && items.isEmpty()) {
+            val waitedUs = minOf(decodedToUs - startUs, positionUs - startUs + leadUs(builder.pendingWordByWord))
+            if (waitedUs >= MAX_WAIT_US) {
+                builder.takePart(decodedToUs, force = waitedUs >= MAX_WAIT_US + EXTRA_WAIT_US)
+                    ?.let { add(it, positionUs, leadUs) }
+            }
         }
 
         val nowMs = positionUs / 1_000
@@ -121,6 +123,9 @@ internal class EarlyCaptionPlanner(private val display: (Line?) -> Unit) {
     companion object {
         /** How long a sentence may keep the viewer waiting for its end before its first part is shown. */
         private const val MAX_WAIT_US = 3_000_000L
+
+        /** How much longer when it can only be cut in a bad place, such as in the middle of a name. */
+        private const val EXTRA_WAIT_US = 1_500_000L
         private const val SEND_AHEAD_US = 6_000_000L
         private const val URGENT_US = 1_500_000L
         private const val LATE_US = 2_000_000L

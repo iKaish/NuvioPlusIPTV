@@ -83,4 +83,14 @@ class EarlyCaptionPlannerTest {
         planner.advance(9_000_000L, 24_000_000L) { 5_000_000L }
         assertTrue(shown.isEmpty())
     }
+
+    @Test
+    fun aSentenceThatKeepsHangingIsStillShownAfterALittleLonger() {
+        // Typed word by word, then nothing but words that need the next one.
+        val captions = listOf(5_000L to "AND", 5_300L to "AND FOR", 5_600L to "AND FOR THE", 5_900L to "AND FOR THE NEW")
+        play(captions, 12_000L, aheadMs = 0L, leadMs = 0L)
+        assertEquals("中AND FOR THE NEW", shown.first().second)
+        // 3 s and the extra 1.5 s after it began, plus the translation.
+        assertTrue(shown.first().first in 90L..105L)
+    }
 }

@@ -216,6 +216,7 @@ internal object LiveSubtitleTextPipeline {
         - Put jargon and idioms into plain words anyone understands.
         - Use the same word for the same thing as in your earlier translations.
         - Captions are typed live: they may have typos or start or stop in the middle of a sentence. Use the earlier captions to understand them, but do not repeat those or invent what is missing.
+        - When the last caption is only part of a sentence, translate just that part so it reads on into the next one: no "……" for what is missing and no "。" at the end.
         - Numbers, amounts and scores must stay exact.
     """.trimIndent()
 }
